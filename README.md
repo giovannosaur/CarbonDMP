@@ -12,7 +12,7 @@ CarbonDMP is a dynamic external music player mod built for Need for Speed: Carbo
 - Speed-Sensitive Audio: reads your vehicle speed while in Race or Freeroam; then adjusts LPF + Volume levels based on it. (basically, faster = louder and clearer)
 - Interior Audio On Idle: detects if vehicle has been on idle for around 10 seconds while in Race or Freeroam; applies an "interior car speaker" effect chain when detected.
 - Speedbreaker LPF: applies low pass filter effect on every game speedbreaker moments.
-- Tunnel Reverb: applies a hall reverb effect to the music while driving through tunnels, garages, and under overpasses, using the game's own tunnel detection. (off by default, can be turned on from the Settings menu)
+- Tunnel Reverb: applies a hall reverb effect to the music while driving through tunnels, garages, and under overpasses, using the game's own tunnel detection.
 - Mini player overlay, with 2 different styles: Fancy and Simple.
 - Music player UI with track, artist, and album information.
 - In-game music player controls: Play/Pause, Next, Previous, Shuffle and Mute.
