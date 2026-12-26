@@ -13,6 +13,13 @@ namespace Settings
     void SetMasterVolume(float volume);
 
     // ---------------------------------------------------------
+    // PLAYBACK
+    // ---------------------------------------------------------
+
+    bool IsShuffleEnabled();
+    void SetShuffleEnabled(bool enabled);
+
+    // ---------------------------------------------------------
     // PAUSED LPF
     // ---------------------------------------------------------
 
@@ -53,6 +60,9 @@ namespace Settings
 
     bool IsSpeedbreakerAudioEnabled();
     void SetSpeedbreakerAudioEnabled(bool enabled);
+
+    bool IsTunnelReverbEnabled();
+    void SetTunnelReverbEnabled(bool enabled);
 
     // ---------------------------------------------------------
     // MINIPLAYER

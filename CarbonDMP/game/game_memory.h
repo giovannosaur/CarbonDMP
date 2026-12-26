@@ -7,4 +7,5 @@ namespace GameMemory
     bool IsInNIS();
     bool IsGameplayPaused();
     unsigned char GetMenuState();
+    int GetPlayerZoneType();
 }

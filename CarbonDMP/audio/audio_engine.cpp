@@ -31,6 +31,7 @@ namespace
     HFX g_feEQFX = 0;
     HFX g_idleEQFX = 0;
     HFX g_idleReverbFX = 0;
+    HFX g_tunnelReverbFX = 0;
     HDSP g_idleStereoWidthDSP = 0;
 
     float g_volume = 1.0f;
@@ -63,6 +64,22 @@ namespace
     float g_speedbreakerEffectAmount = 0.0f;
     constexpr float SPEEDBREAKER_LOW_PASS_CUTOFF = 1800.0f;
     constexpr float SPEEDBREAKER_LOW_PASS_Q = 0.5400f;
+
+    // Tunnel reverb. The mix values are reached at full effect amount.
+    float g_tunnelEffectAmount = 0.0f;
+    float g_tunnelAppliedAmount = 0.0f;
+    bool g_tunnelReverbActive = false;
+    constexpr float TUNNEL_REVERB_DRY_MIX = 0.60f;
+    constexpr float TUNNEL_REVERB_WET_MIX = 1.00f;
+    constexpr float TUNNEL_REVERB_ROOM_SIZE = 0.88f;
+    constexpr float TUNNEL_REVERB_DAMP = 0.20f;
+    constexpr float TUNNEL_REVERB_WIDTH = 1.0f;
+
+    // Playback buffering
+    bool g_lowLatencyEffects = false;
+    constexpr float LOW_LATENCY_BUFFER_SECONDS = 0.15f;
+    constexpr DWORD LOW_LATENCY_UPDATE_PERIOD_MS = 10;
+    constexpr DWORD DEFAULT_UPDATE_PERIOD_MS = 100;
 
     // Desired FE room effect state from the game-state system.
     bool g_feReverbRequested = false;
@@ -309,6 +326,82 @@ namespace
         }
     }
 
+    void ApplyTunnelReverb()
+    {
+        if (!g_tunnelReverbFX)
+            return;
+
+        if (g_tunnelEffectAmount <= 0.0f)
+        {
+            if (g_tunnelReverbActive)
+            {
+                BASS_FXSetBypass(g_tunnelReverbFX, TRUE);
+                g_tunnelReverbActive = false;
+            }
+
+            return;
+        }
+
+        if (g_tunnelReverbActive &&
+            g_tunnelAppliedAmount == g_tunnelEffectAmount)
+        {
+            return;
+        }
+
+        BASS_BFX_FREEVERB reverb = {};
+
+        reverb.fDryMix =
+            1.0f +
+            ((TUNNEL_REVERB_DRY_MIX - 1.0f) *
+                g_tunnelEffectAmount);
+        reverb.fWetMix =
+            TUNNEL_REVERB_WET_MIX *
+            g_tunnelEffectAmount;
+        reverb.fRoomSize = TUNNEL_REVERB_ROOM_SIZE;
+        reverb.fDamp = TUNNEL_REVERB_DAMP;
+        reverb.fWidth = TUNNEL_REVERB_WIDTH;
+        reverb.lMode = 0;
+        reverb.lChannel = BASS_BFX_CHANALL;
+
+        if (!BASS_FXSetParameters(
+            g_tunnelReverbFX,
+            &reverb
+        ))
+        {
+            Logger::Error(
+                "Failed to apply tunnel reverb parameters."
+            );
+            return;
+        }
+
+        g_tunnelAppliedAmount = g_tunnelEffectAmount;
+
+        if (!g_tunnelReverbActive)
+        {
+            // Drop the tail left over from the previous tunnel.
+            BASS_FXReset(g_tunnelReverbFX);
+            BASS_FXSetBypass(g_tunnelReverbFX, FALSE);
+
+            g_tunnelReverbActive = true;
+        }
+    }
+
+    void ApplyPlaybackBuffer()
+    {
+        if (!g_currentStream)
+            return;
+
+        // BASS caps this to the stream's full buffer length, so a
+        // large value simply restores the default buffering.
+        BASS_ChannelSetAttribute(
+            g_currentStream,
+            BASS_ATTRIB_BUFFER,
+            g_lowLatencyEffects
+            ? LOW_LATENCY_BUFFER_SECONDS
+            : 5.0f
+        );
+    }
+
     AudioEngine::TrackEndCallback g_trackEndCallback;
 
     unsigned int g_trackEndCount = 0;
@@ -359,7 +452,8 @@ namespace AudioEngine
         float lpfFrequency,
         bool lpfRequested,
         float idleEffectAmount,
-        float speedbreakerEffectAmount
+        float speedbreakerEffectAmount,
+        float tunnelEffectAmount
     )
     {
         std::lock_guard<std::recursive_mutex> lock(
@@ -390,6 +484,12 @@ namespace AudioEngine
         if (speedbreakerEffectAmount > 1.0f)
             speedbreakerEffectAmount = 1.0f;
 
+        if (tunnelEffectAmount < 0.0f)
+            tunnelEffectAmount = 0.0f;
+
+        if (tunnelEffectAmount > 1.0f)
+            tunnelEffectAmount = 1.0f;
+
         g_dynamicVolumeMultiplier =
             volumeMultiplier;
 
@@ -408,6 +508,9 @@ namespace AudioEngine
 
         g_speedbreakerEffectAmount =
             speedbreakerEffectAmount;
+
+        g_tunnelEffectAmount =
+            tunnelEffectAmount;
 
         if (g_currentStream)
         {
@@ -434,7 +537,29 @@ namespace AudioEngine
 
             ApplyIdleEQ();
             ApplyIdleReverb();
+            ApplyTunnelReverb();
         }
+    }
+
+    void SetLowLatencyEffects(bool enabled)
+    {
+        std::lock_guard<std::recursive_mutex> lock(
+            g_audioMutex
+        );
+
+        if (g_lowLatencyEffects == enabled)
+            return;
+
+        g_lowLatencyEffects = enabled;
+
+        BASS_SetConfig(
+            BASS_CONFIG_UPDATEPERIOD,
+            enabled
+            ? LOW_LATENCY_UPDATE_PERIOD_MS
+            : DEFAULT_UPDATE_PERIOD_MS
+        );
+
+        ApplyPlaybackBuffer();
     }
 
     bool Init()
@@ -451,6 +576,7 @@ namespace AudioEngine
         g_idleEffectAmount = 0.0f;
         g_idleMonoAmount = 0.0f;
         g_speedbreakerEffectAmount = 0.0f;
+        g_tunnelEffectAmount = 0.0f;
 
         SetVolume(Settings::GetMasterVolume());
 
@@ -504,6 +630,7 @@ namespace AudioEngine
         g_idleMonoAmount = 0.0f;
 
         g_speedbreakerEffectAmount = 0.0f;
+        g_tunnelEffectAmount = 0.0f;
 
         BASS_Free();
 
@@ -951,6 +1078,36 @@ namespace AudioEngine
         g_feEQEnabled = g_feEQRequested;
 
         // ---------------------------------------------------------
+        // TUNNEL REVERB
+        // ---------------------------------------------------------
+        // Runs after the low-pass filter. Starts bypassed, then takes
+        // over the current amount so that a track that starts inside
+        // a tunnel has the effect right away.
+
+        g_tunnelReverbActive = false;
+
+        g_tunnelReverbFX = BASS_ChannelSetFX(
+            g_currentStream,
+            BASS_FX_BFX_FREEVERB,
+            -60
+        );
+
+        if (g_tunnelReverbFX)
+        {
+            BASS_FXSetBypass(g_tunnelReverbFX, TRUE);
+            ApplyTunnelReverb();
+        }
+        else
+        {
+            // Optional effect: keep playing the track without it.
+            Logger::Error(
+                "Failed to create tunnel reverb FX."
+            );
+        }
+
+        ApplyPlaybackBuffer();
+
+        // ---------------------------------------------------------
         // TRACK END
         // ---------------------------------------------------------
         BASS_ChannelSetSync(
@@ -976,6 +1133,7 @@ namespace AudioEngine
 
             BASS_StreamFree(g_currentStream);
             g_currentStream = 0;
+            g_tunnelReverbFX = 0;
 
             return false;
         }
@@ -1049,6 +1207,18 @@ namespace AudioEngine
 
             g_idleReverbFX = 0;
         }
+
+        if (g_tunnelReverbFX)
+        {
+            BASS_ChannelRemoveFX(
+                streamToStop,
+                g_tunnelReverbFX
+            );
+
+            g_tunnelReverbFX = 0;
+        }
+
+        g_tunnelReverbActive = false;
 
         g_feReverbEnabled = false;
         g_feEQEnabled = false;

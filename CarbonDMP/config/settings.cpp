@@ -17,6 +17,8 @@ namespace
 
     float g_masterVolume = 1.0f;
 
+    bool g_shuffleEnabled = false;
+
     bool g_pausedLPFEnabled = true;
     float g_pausedLPFFrequency = 700.0f;
     float g_pausedLPFQ = 0.707f;
@@ -29,6 +31,7 @@ namespace
     bool g_speedSensitiveAudioEnabled = false;
     bool g_interiorAudioOnIdleEnabled = false;
     bool g_speedbreakerAudioEnabled = false;
+    bool g_tunnelReverbEnabled = false;
 
     int g_uiToggleKey = VK_F8;
     int g_menuToggleKey = '7';
@@ -196,6 +199,17 @@ namespace Settings
             );
 
         // -----------------------------------------------------
+        // PLAYBACK
+        // -----------------------------------------------------
+
+        g_shuffleEnabled =
+            ReadBool(
+                "Playback",
+                "Shuffle",
+                false
+            );
+
+        // -----------------------------------------------------
         // PAUSED LPF
         // -----------------------------------------------------
 
@@ -274,6 +288,13 @@ namespace Settings
             ReadBool(
                 "DynamicAudio",
                 "SpeedbreakerAudio",
+                false
+            );
+
+        g_tunnelReverbEnabled =
+            ReadBool(
+                "DynamicAudio",
+                "TunnelReverb",
                 false
             );
 
@@ -424,6 +445,12 @@ namespace Settings
         );
 
         WriteBool(
+            "Playback",
+            "Shuffle",
+            g_shuffleEnabled
+        );
+
+        WriteBool(
             "PausedLPF",
             "Enabled",
             g_pausedLPFEnabled
@@ -481,6 +508,12 @@ namespace Settings
             "DynamicAudio",
             "SpeedbreakerAudio",
             g_speedbreakerAudioEnabled
+        );
+
+        WriteBool(
+            "DynamicAudio",
+            "TunnelReverb",
+            g_tunnelReverbEnabled
         );
 
         WriteInt(
@@ -584,6 +617,16 @@ namespace Settings
         g_masterVolume = volume;
     }
 
+    bool IsShuffleEnabled()
+    {
+        return g_shuffleEnabled;
+    }
+
+    void SetShuffleEnabled(bool enabled)
+    {
+        g_shuffleEnabled = enabled;
+    }
+
     bool IsPausedLPFEnabled()
     {
         return g_pausedLPFEnabled;
@@ -682,6 +725,16 @@ namespace Settings
     void SetSpeedbreakerAudioEnabled(bool enabled)
     {
         g_speedbreakerAudioEnabled = enabled;
+    }
+
+    bool IsTunnelReverbEnabled()
+    {
+        return g_tunnelReverbEnabled;
+    }
+
+    void SetTunnelReverbEnabled(bool enabled)
+    {
+        g_tunnelReverbEnabled = enabled;
     }
 
     int GetUIToggleKey()

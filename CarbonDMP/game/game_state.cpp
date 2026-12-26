@@ -85,21 +85,18 @@ namespace GameStateManager
             return movieFlagA && movieFlagB;
         }
 
+        // "MenuState" is really a per-frame count of updated UI objects.
+        // The main menu happens to land on 116, but the gameplay HUD can
+        // hit 116 too, so it only means "main menu" while the game itself
+        // reports IN_FRONTEND (3).
         bool IsMainMenu()
         {
-            return GameMemory::GetMenuState() == 116;
+            return GameMemory::GetGameState() == 3 &&
+                GameMemory::GetMenuState() == 116;
         }
 
         TrackContext GetFMVResumeContext()
         {
-            const unsigned char menuState =
-                GameMemory::GetMenuState();
-
-            if (menuState == 116)
-            {
-                return TrackContext::FE;
-            }
-
             const int gameState =
                 GameMemory::GetGameState();
 
@@ -302,7 +299,7 @@ namespace GameStateManager
     {
         UpdateWindowFocus(); // top priority
 
-        const unsigned char menuState = GameMemory::GetMenuState();
+        const bool isMainMenu = IsMainMenu();
         const bool isInNIS = GameMemory::IsInNIS();
 
         // Must run first, unconditionally, before every early-return
@@ -314,13 +311,27 @@ namespace GameStateManager
         // MAIN MENU / MOD ACTIVATION
         // ---------------------------------------------------------
 
-        if (!g_modActivated && menuState == 116)
+        if (!g_modActivated)
         {
-            g_modActivated = true;
+            if (isMainMenu)
+            {
+                g_modActivated = true;
 
-            Logger::Info(
-                "CarbonDMP activated: main menu detected (MenuState 116)."
-            );
+                Logger::Info(
+                    "CarbonDMP activated: main menu detected (MenuState 116)."
+                );
+            }
+            else if (GameMemory::GetGameState() == 6)
+            {
+                // Fallback: UI mods can change the main menu's object
+                // count so 116 is never seen. Once gameplay is running,
+                // the boot sequence is definitely over.
+                g_modActivated = true;
+
+                Logger::Info(
+                    "CarbonDMP activated: gameplay detected."
+                );
+            }
         }
 
         // ---------------------------------------------------------
@@ -336,12 +347,12 @@ namespace GameStateManager
         // MAIN MENU OVERRIDE
         // ---------------------------------------------------------
         //
-        // MenuState 116 is the actual main menu. Treat it as FE even
-        // when the raw game-state value still reports GAMEPLAY during
-        // the transition.
+        // The main menu is always FE, even while the NIS flag is set.
+        // IsMainMenu() also requires the raw game state to be FE, so the
+        // gameplay HUD can no longer trigger this and skip the track.
         // ---------------------------------------------------------
 
-        if (menuState == 116)
+        if (isMainMenu)
         {
             if (g_currentState != GameState::FE)
             {

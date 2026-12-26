@@ -12,8 +12,12 @@ namespace DynamicAudio
     void SetSpeedSensitiveEnabled(bool enabled);
     void SetInteriorAudioOnIdleEnabled(bool enabled);
     void SetSpeedbreakerAudioEnabled(bool enabled);
+    void SetTunnelReverbEnabled(bool enabled);
 
     bool IsSpeedSensitiveEnabled();
     bool IsInteriorAudioOnIdleEnabled();
     bool IsSpeedbreakerAudioEnabled();
+    bool IsTunnelReverbEnabled();
+
+    float GetTunnelEffectAmount();
 }

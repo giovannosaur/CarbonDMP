@@ -18,6 +18,7 @@ namespace
     bool g_speedSensitiveEnabled = false;
     bool g_interiorAudioOnIdleEnabled = false;
     bool g_speedbreakerAudioEnabled = false;
+    bool g_tunnelReverbEnabled = false;
 
     struct DynamicAudioTarget
     {
@@ -42,6 +43,28 @@ namespace
     constexpr uintptr_t SPEEDBREAKER_ADDRESS = 0x00A9922C;
 
     constexpr float SPEEDBREAKER_TRANSITION_TIME = 0.35f;
+
+    // ---------------------------------------------------------
+    // TUNNEL REVERB
+    // ---------------------------------------------------------
+
+    float g_tunnelEffectAmount = 0.0f;
+    float g_tunnelEffectTarget = 0.0f;
+    float g_tunnelReleaseTimer = 0.0f;
+
+    // Effect strength per zone type (0 = off, 1 = full).
+    constexpr float TUNNEL_AMOUNT = 1.0f;
+    constexpr float GARAGE_AMOUNT = 0.80f;
+    constexpr float OVERPASS_AMOUNT = 0.60f;
+    constexpr float OVERPASS_SMALL_AMOUNT = 0.45f;
+
+    // Seconds for a full 0 -> 1 and 1 -> 0 transition.
+    constexpr float TUNNEL_TRANSITION_IN_TIME = 0.35f;
+    constexpr float TUNNEL_TRANSITION_OUT_TIME = 0.90f;
+
+    // A weaker zone must last this long before the effect starts to
+    // fade, so small gaps between adjacent zones are not audible.
+    constexpr float TUNNEL_RELEASE_DELAY = 0.15f;
 }
 
 namespace DynamicAudio
@@ -56,6 +79,10 @@ namespace DynamicAudio
 
         g_speedbreakerAudioEnabled =
             Settings::IsSpeedbreakerAudioEnabled();
+
+        SetTunnelReverbEnabled(
+            Settings::IsTunnelReverbEnabled()
+        );
 
         g_initialized = true;
 
@@ -78,6 +105,10 @@ namespace DynamicAudio
         g_idleEffectAmount = 0.0f;
         g_speedbreakerAudioEnabled = false;
         g_speedbreakerEffectAmount = 0.0f;
+        g_tunnelReverbEnabled = false;
+        g_tunnelEffectAmount = 0.0f;
+        g_tunnelEffectTarget = 0.0f;
+        g_tunnelReleaseTimer = 0.0f;
 
         Logger::Info(
             "DynamicAudio shutdown."
@@ -306,7 +337,8 @@ namespace DynamicAudio
                 g_speedbreakerEffectAmount > 0.0f
                 ),
             g_idleEffectAmount,
-            g_speedbreakerEffectAmount
+            g_speedbreakerEffectAmount,
+            g_tunnelEffectAmount
         );
     }
 
@@ -407,6 +439,87 @@ namespace DynamicAudio
         return current;
     }
 
+    float GetZoneEffectAmount(int zoneType)
+    {
+        switch (zoneType)
+        {
+        case 3:
+            return TUNNEL_AMOUNT;
+
+        case 4:
+            return OVERPASS_AMOUNT;
+
+        case 5:
+            return OVERPASS_SMALL_AMOUNT;
+
+        case 7:
+        case 10: // The game treats "dynamic" zones as garages.
+            return GARAGE_AMOUNT;
+
+        default:
+            return 0.0f;
+        }
+    }
+
+    void UpdateTunnelState(float dt)
+    {
+        // The zone value goes stale outside of gameplay (e.g. when
+        // quitting to the menu from inside a tunnel).
+        if (!g_tunnelReverbEnabled ||
+            GameStateManager::GetState() !=
+            GameState::GAMEPLAY)
+        {
+            g_tunnelEffectAmount = 0.0f;
+            g_tunnelEffectTarget = 0.0f;
+            g_tunnelReleaseTimer = 0.0f;
+            return;
+        }
+
+        // Still in the same place while paused: hold the effect.
+        if (GameMemory::IsGameplayPaused() || dt <= 0.0f)
+            return;
+
+        const float zoneAmount =
+            GetZoneEffectAmount(
+                GameMemory::GetPlayerZoneType()
+            );
+
+        if (zoneAmount >= g_tunnelEffectTarget)
+        {
+            g_tunnelEffectTarget = zoneAmount;
+            g_tunnelReleaseTimer = 0.0f;
+        }
+        else
+        {
+            g_tunnelReleaseTimer += dt;
+
+            if (g_tunnelReleaseTimer >= TUNNEL_RELEASE_DELAY)
+            {
+                g_tunnelEffectTarget = zoneAmount;
+                g_tunnelReleaseTimer = 0.0f;
+            }
+        }
+
+        if (g_tunnelEffectAmount < g_tunnelEffectTarget)
+        {
+            g_tunnelEffectAmount =
+                (std::min)(
+                    g_tunnelEffectAmount +
+                    dt / TUNNEL_TRANSITION_IN_TIME,
+                    g_tunnelEffectTarget
+                );
+        }
+        else
+        {
+            g_tunnelEffectAmount =
+                (std::max)(
+                    g_tunnelEffectAmount -
+                    dt / TUNNEL_TRANSITION_OUT_TIME,
+                    g_tunnelEffectTarget
+                );
+        }
+    }
+
     void Update(float dt)
     {
         if (!g_initialized)
@@ -414,6 +527,7 @@ namespace DynamicAudio
 
         UpdateIdleState(dt);
         UpdateSpeedbreakerState(dt);
+        UpdateTunnelState(dt);
 
         if (!IsDrivingAudioAllowed())
         {
@@ -515,6 +629,15 @@ namespace DynamicAudio
         }
     }
 
+    void SetTunnelReverbEnabled(bool enabled)
+    {
+        g_tunnelReverbEnabled = enabled;
+
+        // Zones can be very short, so the effect must be audible
+        // right away instead of after the default playback buffer.
+        AudioEngine::SetLowLatencyEffects(enabled);
+    }
+
     bool IsSpeedSensitiveEnabled()
     {
         return g_speedSensitiveEnabled;
@@ -528,5 +651,15 @@ namespace DynamicAudio
     bool IsSpeedbreakerAudioEnabled()
     {
         return g_speedbreakerAudioEnabled;
+    }
+
+    bool IsTunnelReverbEnabled()
+    {
+        return g_tunnelReverbEnabled;
+    }
+
+    float GetTunnelEffectAmount()
+    {
+        return g_tunnelEffectAmount;
     }
 }

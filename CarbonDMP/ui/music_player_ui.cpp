@@ -72,6 +72,8 @@ namespace
     int g_musicScrollOffset = 0;
     int g_settingsScrollOffset = 0;
 
+    constexpr int SETTINGS_ITEM_COUNT = 10;
+
     bool g_musicScrollbarDragging = false;
     bool g_settingsScrollbarDragging = false;
 
@@ -2516,7 +2518,7 @@ namespace
             settingsTrackBottom
         };
 
-        const int settingsItemCount = 9;
+        const int settingsItemCount = SETTINGS_ITEM_COUNT;
 
         const int settingsVisibleRows =
             GetSettingsVisibleRows();
@@ -2594,7 +2596,7 @@ namespace
                 );
 
         case MenuTab::SETTINGS:
-            return 9;
+            return SETTINGS_ITEM_COUNT;
 
         case MenuTab::CREDITS:
             return 1;
@@ -2682,8 +2684,6 @@ namespace
 
     int GetSettingsMaxScrollOffset()
     {
-        constexpr int SETTINGS_ITEM_COUNT = 9;
-
         return std::max(
             0,
             SETTINGS_ITEM_COUNT -
@@ -3477,6 +3477,19 @@ namespace
             case 5:
             {
                 const bool enabled =
+                    !DynamicAudio::IsTunnelReverbEnabled();
+
+                Settings::SetTunnelReverbEnabled(enabled);
+                DynamicAudio::SetTunnelReverbEnabled(enabled);
+
+                Settings::Save();
+
+                break;
+            }
+
+            case 6:
+            {
+                const bool enabled =
                     !Settings::IsFEReverbEnabled();
 
                 Settings::SetFEReverbEnabled(enabled);
@@ -3495,7 +3508,7 @@ namespace
                 break;
             }
 
-            case 6:
+            case 7:
             {
                 const bool enabled =
                     !Settings::IsFEEQEnabled();
@@ -3516,7 +3529,7 @@ namespace
                 break;
             }
 
-            case 7:
+            case 8:
             {
                 float mix =
                     Settings::GetFEEffectMix();
@@ -3539,7 +3552,7 @@ namespace
                 break;
             }
 
-            case 8:
+            case 9:
             {
                 const int newSkin =
                     Settings::GetMiniPlayerSkin() == 1
@@ -5116,6 +5129,29 @@ namespace MusicPlayerUI
                     {
                         DrawText(
                             device,
+                            "Tunnel Reverb",
+                            labelRect,
+                            DT_LEFT |
+                            DT_VCENTER |
+                            DT_SINGLELINE
+                        );
+
+                        DrawOptionValue(
+                            device,
+                            valueRect,
+                            DynamicAudio::IsTunnelReverbEnabled()
+                            ? "ON"
+                            : "OFF",
+                            selected
+                        );
+
+                        break;
+                    }
+
+                    case 6:
+                    {
+                        DrawText(
+                            device,
                             "FE Reverb",
                             labelRect,
                             DT_LEFT |
@@ -5135,7 +5171,7 @@ namespace MusicPlayerUI
                         break;
                     }
 
-                    case 6:
+                    case 7:
                     {
                         DrawText(
                             device,
@@ -5158,7 +5194,7 @@ namespace MusicPlayerUI
                         break;
                     }
 
-                    case 7:
+                    case 8:
                     {
                         DrawText(
                             device,
@@ -5187,7 +5223,7 @@ namespace MusicPlayerUI
                         break;
                     }
 
-                    case 8:
+                    case 9:
                     {
                         DrawText(
                             device,

@@ -11,6 +11,7 @@
 #include "../game/game_state.h"
 #include "../game/game_memory.h"
 #include "../audio/music_manager.h"
+#include "../audio/dynamic_audio.h"
 #include "../src/logger.h"
 
 namespace
@@ -182,12 +183,15 @@ namespace DebugOverlay
                 "GameState : %d (%s) -> %s\n"
                 "MenuState : %u\n"
                 "Paused    : %s\n"
+                "Zone      : %d (tunnel reverb %.2f)\n"
                 "Music     : %s - %s (%s)",
                 rawGameState,
                 GetRawGameStateName(rawGameState),
                 GetGameStateName(gameState),
                 static_cast<unsigned int>(menuState),
                 paused ? "TRUE" : "FALSE",
+                GameMemory::GetPlayerZoneType(),
+                DynamicAudio::GetTunnelEffectAmount(),
                 currentTrack->artist.c_str(),
                 currentTrack->name.c_str(),
                 GetMusicContextName(
@@ -203,12 +207,15 @@ namespace DebugOverlay
                 "GameState : %d (%s) -> %s\n"
                 "MenuState : %u\n"
                 "Paused    : %s\n"
+                "Zone      : %d (tunnel reverb %.2f)\n"
                 "Music     : None",
                 rawGameState,
                 GetRawGameStateName(rawGameState),
                 GetGameStateName(gameState),
                 static_cast<unsigned int>(menuState),
-                paused ? "TRUE" : "FALSE"
+                paused ? "TRUE" : "FALSE",
+                GameMemory::GetPlayerZoneType(),
+                DynamicAudio::GetTunnelEffectAmount()
             );
         }
 

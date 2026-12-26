@@ -15,7 +15,9 @@
 
 #include "../src/logger.h"
 #include "../config/paths.h"
+#include "../config/settings.h"
 
+#include <algorithm>
 #include <vector>
 #include <limits>
 #include <random>
@@ -57,6 +59,13 @@ namespace
 
     size_t g_lastGameplayTrackIndex =
         (std::numeric_limits<size_t>::max)();
+
+    // Shuffled play order of each context. Kept across context changes
+    // so a track is not repeated until the whole order has been played.
+    // Everything up to and including the context's last played track
+    // counts as already played.
+    std::vector<size_t> g_feShuffleOrder;
+    std::vector<size_t> g_gameplayShuffleOrder;
 }
 
 namespace MusicManager
@@ -66,6 +75,156 @@ namespace MusicManager
 
 namespace
 {
+    size_t& GetLastTrackIndexForContext(TrackContext context);
+
+    std::mt19937& GetShuffleGenerator()
+    {
+        static std::mt19937 generator(
+            std::random_device{}()
+        );
+
+        return generator;
+    }
+
+    size_t RandomIndex(size_t first, size_t last)
+    {
+        return std::uniform_int_distribution<size_t>(
+            first,
+            last
+        )(GetShuffleGenerator());
+    }
+
+    std::vector<size_t>& GetShuffleOrderForContext(
+        TrackContext context
+    )
+    {
+        if (context == TrackContext::FE)
+            return g_feShuffleOrder;
+
+        return g_gameplayShuffleOrder;
+    }
+
+    void ClearShuffleOrders()
+    {
+        g_feShuffleOrder.clear();
+        g_gameplayShuffleOrder.clear();
+    }
+
+    // Call after changing the order of g_activePlaylist while shuffled.
+    void StoreShuffleOrder()
+    {
+        GetShuffleOrderForContext(g_currentContext) =
+            g_activePlaylist;
+    }
+
+    // Returns the context's shuffled order, creating it if needed.
+    // An existing order is kept; only tracks that were added to or
+    // removed from the context since then are updated.
+    const std::vector<size_t>& PrepareShuffleOrder(
+        TrackContext context,
+        const std::vector<size_t>& tracks
+    )
+    {
+        constexpr size_t noTrack =
+            (std::numeric_limits<size_t>::max)();
+
+        std::vector<size_t>& order =
+            GetShuffleOrderForContext(context);
+
+        size_t& lastTrackIndex =
+            GetLastTrackIndexForContext(context);
+
+        if (order.empty())
+        {
+            order = tracks;
+
+            std::shuffle(
+                order.begin(),
+                order.end(),
+                GetShuffleGenerator()
+            );
+
+            // The last played track goes first, so that every
+            // other track is still ahead of it.
+            const auto last = std::find(
+                order.begin(),
+                order.end(),
+                lastTrackIndex
+            );
+
+            if (last != order.end())
+                std::iter_swap(order.begin(), last);
+
+            return order;
+        }
+
+        // Drop tracks that left this context.
+        for (size_t i = 0; i < order.size();)
+        {
+            if (std::find(
+                tracks.begin(),
+                tracks.end(),
+                order[i]) != tracks.end())
+            {
+                ++i;
+                continue;
+            }
+
+            // Keep our place in the order.
+            if (order[i] == lastTrackIndex)
+            {
+                lastTrackIndex =
+                    i > 0 ? order[i - 1] : noTrack;
+            }
+
+            order.erase(order.begin() + i);
+        }
+
+        // Add new tracks somewhere in the part not played yet.
+        for (const size_t track : tracks)
+        {
+            if (std::find(
+                order.begin(),
+                order.end(),
+                track) != order.end())
+            {
+                continue;
+            }
+
+            const auto last = std::find(
+                order.begin(),
+                order.end(),
+                lastTrackIndex
+            );
+
+            const size_t firstUnplayed =
+                last != order.end()
+                ? static_cast<size_t>(last - order.begin()) + 1
+                : 0;
+
+            if (track == g_currentTrackIndex)
+            {
+                // It is playing right now, so it counts as played.
+                order.insert(
+                    order.begin() + firstUnplayed,
+                    track
+                );
+
+                lastTrackIndex = track;
+            }
+            else
+            {
+                order.insert(
+                    order.begin() +
+                    RandomIndex(firstUnplayed, order.size()),
+                    track
+                );
+            }
+        }
+
+        return order;
+    }
+
     void SetPlaylistForContext(TrackContext context)
     {
         g_activePlaylist =
@@ -74,16 +233,10 @@ namespace
         g_currentIndex = 0;
         g_currentContext = context;
 
-        if (g_shuffleEnabled && g_activePlaylist.size() > 1)
+        if (g_shuffleEnabled)
         {
-            std::random_device rd;
-            std::mt19937 generator(rd());
-
-            std::shuffle(
-                g_activePlaylist.begin(),
-                g_activePlaylist.end(),
-                generator
-            );
+            g_activePlaylist =
+                PrepareShuffleOrder(context, g_activePlaylist);
         }
 
         if (!g_activePlaylist.empty())
@@ -127,6 +280,72 @@ namespace
         return g_lastGameplayTrackIndex;
     }
 
+    // Index that follows activeIndex, wrapping at the end. When shuffled,
+    // wrapping means every track was played, so a new order is created.
+    size_t GetNextPlaylistIndex(size_t activeIndex)
+    {
+        if (activeIndex + 1 < g_activePlaylist.size())
+            return activeIndex + 1;
+
+        if (g_shuffleEnabled && g_activePlaylist.size() > 1)
+        {
+            const size_t lastPlayed =
+                g_activePlaylist.back();
+
+            std::shuffle(
+                g_activePlaylist.begin(),
+                g_activePlaylist.end(),
+                GetShuffleGenerator()
+            );
+
+            // Do not play the same track twice in a row.
+            if (g_activePlaylist.front() == lastPlayed)
+            {
+                std::swap(
+                    g_activePlaylist.front(),
+                    g_activePlaylist[
+                        RandomIndex(1, g_activePlaylist.size() - 1)]
+                );
+            }
+
+            StoreShuffleOrder();
+        }
+
+        return 0;
+    }
+
+    // Manual selection while shuffled: move the track right after the
+    // last played one, so the tracks in between are not lost.
+    void MoveTrackAfterLastPlayed(size_t trackIndex)
+    {
+        const size_t lastTrackIndex =
+            GetLastTrackIndexForContext(g_currentContext);
+
+        size_t activeIndex = 0;
+
+        if (trackIndex == lastTrackIndex ||
+            !FindActiveTrack(trackIndex, activeIndex))
+        {
+            return;
+        }
+
+        g_activePlaylist.erase(
+            g_activePlaylist.begin() + activeIndex
+        );
+
+        size_t insertIndex = 0;
+
+        if (FindActiveTrack(lastTrackIndex, activeIndex))
+            insertIndex = activeIndex + 1;
+
+        g_activePlaylist.insert(
+            g_activePlaylist.begin() + insertIndex,
+            trackIndex
+        );
+
+        StoreShuffleOrder();
+    }
+
     void StartCurrentTrack();
 
     void AdvanceToNextTrackLocked()
@@ -143,13 +362,19 @@ namespace
             g_currentTrackIndex,
             activeIndex))
         {
-            g_currentIndex = activeIndex + 1;
-
-            if (g_currentIndex >=
-                g_activePlaylist.size())
-            {
-                g_currentIndex = 0;
-            }
+            g_currentIndex =
+                GetNextPlaylistIndex(activeIndex);
+        }
+        else if (g_shuffleEnabled)
+        {
+            // Current track is not part of this context.
+            // Continue the shuffled order where it left off.
+            g_currentIndex =
+                FindActiveTrack(
+                    GetLastTrackIndexForContext(g_currentContext),
+                    activeIndex)
+                ? GetNextPlaylistIndex(activeIndex)
+                : 0;
         }
         else
         {
@@ -204,13 +429,8 @@ namespace
             lastTrackIndex,
             activeIndex))
         {
-            g_currentIndex = activeIndex + 1;
-
-            if (g_currentIndex >=
-                g_activePlaylist.size())
-            {
-                g_currentIndex = 0;
-            }
+            g_currentIndex =
+                GetNextPlaylistIndex(activeIndex);
 
             StartCurrentTrack();
             return;
@@ -441,6 +661,12 @@ namespace MusicManager
     {
         std::lock_guard<std::recursive_mutex> lock(g_stateMutex);
 
+        // Must be set before the first playlist is created.
+        g_shuffleEnabled =
+            Settings::IsShuffleEnabled();
+
+        ClearShuffleOrders();
+
         SetPlaylistForContext(
             TrackContext::GAMEPLAY
         );
@@ -495,6 +721,7 @@ namespace MusicManager
         g_initialized = false;
 
         g_activePlaylist.clear();
+        ClearShuffleOrders();
 
         g_currentIndex = 0;
 
@@ -560,6 +787,9 @@ namespace MusicManager
 
         // Manual selection supersedes a pending natural-end event.
         g_trackEnded.store(false);
+
+        if (g_shuffleEnabled)
+            MoveTrackAfterLastPlayed(trackIndex);
 
         PlayGlobalTrack(trackIndex);
     }
@@ -668,6 +898,20 @@ namespace MusicManager
             g_currentIndex =
                 activeIndex;
         }
+        else if (g_shuffleEnabled)
+        {
+            // Current track is outside the active context.
+            // Go back to this context's last played track.
+            g_currentIndex =
+                FindActiveTrack(
+                    GetLastTrackIndexForContext(g_currentContext),
+                    activeIndex)
+                ? activeIndex
+                : 0;
+
+            StartCurrentTrack();
+            return;
+        }
         else
         {
             // If the Music tab manually played a track
@@ -698,7 +942,19 @@ namespace MusicManager
             return;
         }
 
-        if (g_currentIndex == 0)
+        if (g_currentIndex == 0 && g_shuffleEnabled)
+        {
+            // Bring the final track to the front instead of jumping to
+            // the end, which would discard the rest of the order.
+            std::rotate(
+                g_activePlaylist.begin(),
+                g_activePlaylist.end() - 1,
+                g_activePlaylist.end()
+            );
+
+            StoreShuffleOrder();
+        }
+        else if (g_currentIndex == 0)
         {
             g_currentIndex =
                 g_activePlaylist.size() - 1;
@@ -810,6 +1066,13 @@ namespace MusicManager
         g_shuffleEnabled =
             !g_shuffleEnabled;
 
+        // Remember the choice for the next game launch.
+        Settings::SetShuffleEnabled(g_shuffleEnabled);
+        Settings::Save();
+
+        // Turning shuffle on always starts with a new order.
+        ClearShuffleOrders();
+
         SetPlaylistForContext(
             g_currentContext
         );
@@ -828,6 +1091,18 @@ namespace MusicManager
                 oldTrackIndex,
                 activeIndex))
         {
+            if (g_shuffleEnabled)
+            {
+                // Keep every other track ahead of the current one.
+                std::swap(
+                    g_activePlaylist.front(),
+                    g_activePlaylist[activeIndex]
+                );
+
+                StoreShuffleOrder();
+                activeIndex = 0;
+            }
+
             g_currentIndex = activeIndex;
             g_currentTrackIndex = oldTrackIndex;
         }

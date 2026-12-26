@@ -67,8 +67,13 @@ namespace AudioEngine
         float lpfFrequency,
         bool lpfRequested,
         float idleEffectAmount,
-        float speedbreakerEffectAmount
+        float speedbreakerEffectAmount,
+        float tunnelEffectAmount
     );
+
+    // Shortens the playback buffer so that effect changes are heard
+    // almost immediately. Uses the BASS defaults when disabled.
+    void SetLowLatencyEffects(bool enabled);
 
     void SetTrackEndCallback(TrackEndCallback callback);
 }
