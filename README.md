@@ -6,15 +6,17 @@ CarbonDMP is a dynamic external music player mod built for Need for Speed: Carbo
 
 ## Features
 
-- Easy-to-edit tracklist system: reads all music from one file (scripts/CarbonDMP/data.dat) which can be edited easily whenever you want to add or edit songs.
+- Easy-to-edit tracklist system: reads all music from one file (scripts/CarbonDMP/data/data.dat) which can be edited easily whenever you want to add or edit songs.
 - Context-aware music switching: you can configure which songs to be played on FE (Main Menu, Safehouse, Car Lot), Gameplay (Freeroam and Race), or both.
 - Automatic music pause/stop on certain game states (e.g. loading screens, FMVs, non-interactive cutscenes)
 - Speed-Sensitive Audio: reads your vehicle speed while in Race or Freeroam; then adjusts LPF + Volume levels based on it. (basically, faster = louder and clearer)
 - Interior Audio On Idle: detects if vehicle has been on idle for around 10 seconds while in Race or Freeroam; applies an "interior car speaker" effect chain when detected.
 - Speedbreaker LPF: applies low pass filter effect on every game speedbreaker moments.
+- Tunnel Reverb: applies a hall reverb effect to the music while driving through tunnels, garages, and under overpasses, using the game's own tunnel detection. (off by default, can be turned on from the Settings menu)
 - Mini player overlay, with 2 different styles: Fancy and Simple.
 - Music player UI with track, artist, and album information.
 - In-game music player controls: Play/Pause, Next, Previous, Shuffle and Mute.
+- Shuffle without early repeats: every song in the current context plays once before the order is reshuffled. The ON/OFF setting is remembered the next time you start the game.
 - Configurable keyboard controls from the CarbonDMP.ini configuration file (live editing currently not supported).
 - Configurable audio settings.
 
@@ -58,7 +60,7 @@ Default keyboard controls:
 - `9` - Play / Pause
 - `0` - Next Track
 - `[` - Shuffle ON/OFF
-- `[` - Mute ON/OFF
+- `]` - Mute ON/OFF
 
 The UI toggle key and other controls can be configured through CarbonDMP.ini
 
